@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Points Tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="nav" class="nav hidden" aria-label="Main menu"></nav>
+
+<section id="login" class="login hidden">
+  <h1>Points Tracker</h1>
+  <p class="muted">Enter the PIN given to you.</p>
+  <form id="loginForm" class="card" autocomplete="off" novalidate>
+    <label for="pin">PIN</label>
+    <input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off">
+    <div id="loginErr" class="hidden" aria-live="assertive"></div>
+    <button id="loginBtn" class="full" type="submit">Log in</button>
+  </form>
+</section>
+
+<main id="main" class="wrap wide"><noscript>Please enable JavaScript.</noscript></main>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+(function () {
+  addBackground();
+  const s = Session.get();
+  if (s && s.token) {
+    $("nav").classList.remove("hidden");
+    boot({ page: "home", render: renderHome });
+    return;
+  }
+  $("main").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  $("loginForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = $("loginBtn"), box = $("loginErr"), pin = $("pin").value.trim();
+    box.classList.add("hidden");
+    const show = (t) => { box.replaceChildren(errBox(t)); box.classList.remove("hidden"); };
+    if (!pin) return show("Please enter your PIN");
+    if (!/^\d{4,8}$/.test(pin)) return show("PIN must be 4 to 8 digits");
+    btn.disabled = true; btn.textContent = "Checking…";
+    try {
+      const r = await api("login", { pin: pin });
+      if (!r.ok) return show(r.error || "Login failed");
+      if (!Session.set({ token: r.token, user: r.user, year: r.year })) return show("Your browser is blocking storage, so login cannot be kept. Allow site data and try again.");
+      location.reload();
+    } catch (e) { show(e.message); }
+    finally { btn.disabled = false; btn.textContent = "Log in"; $("pin").value = ""; }
+  });
+})();
+</script>
+</body>
+</html>

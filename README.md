@@ -1,0 +1,70 @@
+# Points Tracker (v2) – Google Sheet + Apps Script + GitHub Pages
+
+```
+Phones / PC ──► GitHub Pages (static pages)  ──HTTPS──►  Apps Script Web app (Code.gs)  ◄──►  Your Google Sheet
+                no data, no PINs in the pages             checks PIN, role, writes the ledger        (private)
+```
+
+GitHub Pages can only host static files, so the data lives in **your private Google Sheet** and the small **Apps Script** program is the secure API in front of it. Nothing secret is stored in the repository.
+
+## 1. The workbook (`POINTS_Tracker.xlsx`) – how it works
+The **TRANS** sheet is the ledger and the single source of truth. The month cells on POINTS/BM and "Paid" on MANDALAM are formulas that read TRANS, so the app **only ever adds rows to TRANS** and never overwrites a formula.
+
+| Sheet | Required columns (keep these headings) | Notes |
+|---|---|---|
+| **POINTS**, **BM** | Member Name, MOBILE, Points, Jan…Dec, Pending LY, Collected LY | Jan–Dec are `SUMIFS` formulas. *Pending LY* is typed by you at year end. |
+| **TRANS** | Sl.No, Date, Mobile, Month, Type, Credit (Incoming), Debit (Outgoing), Balance (In-hand), Remarks | Balance is a formula (never written). Formulas cover **rows 2–500**. |
+| **MANDALAM** | Month, Due, Paid, Balance | Due = 650 per month (edit in the sheet). |
+| **PINS** | MOBILE, NAME, PIN, ROLE (and optional WHATSAPP) | ROLE = `Admin` or `Member`. |
+| **AUDIT** | created by `setup` | who changed what and when |
+
+Transaction **Type** values written by the app: `Point`, `BM`, `Mandalam` (always debit), `Others IN` (credit), `Others OUT` (debit). Credits = Points, BM, Others IN. Debits = Mandalam, Others OUT.
+
+Rules that keep the sheet healthy
+- Add new members by copying a row in POINTS/BM (formulas included), then run **Create missing PINs** on the Users/Admin page.
+- Never leave an empty row in the middle of TRANS (the running balance would break). The app always appends in order, and **Void** keeps the row with amount 0.
+- TRANS holds 499 entries. The Home page shows rows used; before it fills, extend the formulas in POINTS/BM/MANDALAM/TRANS to more rows.
+- New year: change `YEAR` in Code.gs, start a new workbook copy (or move old TRANS rows to an archive sheet), and put unpaid balances into *Pending LY*.
+
+## 2. Set up the backend (about 10 minutes)
+1. Upload `POINTS_Tracker.xlsx` to Google Drive → **Open with Google Sheets** → **File → Save as Google Sheets**. Use the new Sheets copy (the title bar must not show ".xlsx"). The original Excel file is never touched.
+2. **Extensions → Apps Script.** Paste all of `apps-script/Code.gs`, **Save**.
+   Optional but recommended: Project Settings (gear) → tick **Show "appsscript.json" manifest file** → open it and paste `apps-script/appsscript.json` (sets Riyadh time zone and "Anyone" access for the Web app).
+3. Editor → choose **setup** → **Run** → **Review permissions → Advanced → Go to project → Allow** (normal for your own script). It checks the workbook, creates AUDIT, and gives a PIN to any member without one.
+4. **Deploy → New deployment → ⚙ Web app** → *Execute as:* **Me** → *Who has access:* **Anyone** → **Deploy** → copy the **Web app URL** (ends with `/exec`).
+   Check it: open that URL in a browser tab – you should see `{"ok":true,"message":"Points Tracker API v2 is running"}`.
+5. After any later change to Code.gs: **Deploy → Manage deployments → Edit → Version: New version → Deploy**.
+
+"Failed to fetch / did not return data" almost always means: access is not *Anyone*, the URL ends in `/dev`, or a new version was not deployed.
+
+## 3. Publish the pages on GitHub Pages
+1. Open `config.js`, paste the Web app URL into `API_URL`. Set `COUNTRY_CODE` if your members are not Saudi (966).
+2. Create a GitHub repo and upload **all files and the `fonts` folder** (not the `apps-script` folder – it is only for pasting into Google).
+3. Repo **Settings → Pages → Deploy from a branch → main / (root)**.
+4. Open `https://<you>.github.io/<repo>/` and log in with your PIN.
+
+## 4. Using the site
+- **Login:** PIN only. Wrong/empty PINs show a message. After 10 wrong PINs (all users together) logins pause for 10 minutes.
+- **Member:** Home (balances, paid/unpaid months, recent transactions, WhatsApp to self), Points, BM and Transactions – their own data only.
+- **Admin:** everything, plus
+  - **Points / BM → Add:** pick member, tick months (or leave empty to fill the earliest pending months), amount fills automatically and can be edited; one TRANS row per month is written. *Last year* appears while Pending LY is unpaid.
+  - **Transactions → Add:** Mandalam (debit, by month), Others In, Others Out (description required). Filter by member, month, type, direction. **Edit** and **Void** need a reason and are logged.
+  - **Users / Admin:** set PINs (must be unique; admin PINs 6+ digits), see roles, audit trail.
+- Duplicate protection: the same request cannot be saved twice (double-click/retry safe), and an identical entry (same date, member, type, month, amount) asks for confirmation.
+
+## 5. WhatsApp
+Next to every member there is a **WhatsApp** button. It builds a message (name, Points and BM balance, paid months, pending months, latest transaction, date/time), URL-encodes it and opens
+`https://wa.me/<international-number>?text=<encoded message>`.
+WhatsApp opens with the text filled in and **you must press Send** – the site cannot send silently. Numbers are taken from PINS → MOBILE (or an optional WHATSAPP column); 05xxxxxxxx / 5xxxxxxxx become `966…`.
+
+## 6. Backups
+Google Sheets keeps **File → Version history**. For automatic nightly copies add the optional `apps-script/Backup.gs` as a second file and run `installBackupTrigger()` once (asks for Drive permission; keeps 14 copies).
+
+## 7. Security notes and limitations
+- PINs, mobile numbers and balances are never in the pages' source; they come from the API only after login. Sessions are held server-side (6 hours) and the browser keeps the token only for that tab (sessionStorage); Logout ends it.
+- Members can only read their own rows; every admin action is checked on the server (not just hidden in the menu).
+- **PIN-only login is weaker than mobile + PIN.** 4-digit PINs have only 10,000 combinations; the lockout slows guessing but also means someone who guesses wrongly 10 times locks everybody out for 10 minutes. Use **6–8 digit PINs**, especially for admins.
+- The Web app URL is visible in `config.js`; that is normal – it only answers valid logins.
+- Don't share the Google Sheet itself with members. Keep the Sheet owner's Google account secure (2-step verification).
+- Remarks are saved as plain text (no formula injection). Amounts are validated on the server.
+- Apps Script limits: about 30 simultaneous requests and daily quotas – more than enough for a few dozen members. Writes are serialized with a lock so two admins cannot corrupt the ledger.
