@@ -68,3 +68,16 @@ Google Sheets keeps **File → Version history**. For automatic nightly copies a
 - Don't share the Google Sheet itself with members. Keep the Sheet owner's Google account secure (2-step verification).
 - Remarks are saved as plain text (no formula injection). Amounts are validated on the server.
 - Apps Script limits: about 30 simultaneous requests and daily quotas – more than enough for a few dozen members. Writes are serialized with a lock so two admins cannot corrupt the ledger.
+
+
+## Members master screen (admin)
+Open **Members** in the top menu (`members.html`). Add a new member with name, mobile number, **Points per month**, **BM per month**, optional separate WhatsApp number and role. A new row is added to the POINTS / BM sheets (formulas copied, Total row extended) and a PIN is created (or typed by you). The PIN appears once, with a button to send the login details on WhatsApp. **Edit** changes name, monthly amounts, WhatsApp number or role (the mobile number is fixed, because the ledger is linked to it). After updating Code.gs: Deploy > Manage deployments > New version.
+
+## WhatsApp message
+Every balance message ends with the remark stored in `config.js` as `WA_REMARK` (exactly: உங்களுடைய சந்தாக்கள் மற்றும் நன்கொடைகளை தாராளமாக தொடர்ந்து வழங்கி நிர்வாகம் சிரமமின்றி நடைபெற உதவி செய்யுங்கள்.). Change it there if you ever need different wording.
+
+## Viewing the site (GitHub Pages)
+1. Put these at the **root** of the repository: index.html, points.html, bm.html, transactions.html, members.html, admin.html, app.js, config.js, style.css and the fonts folder.
+2. Repo **Settings > Pages > Build and deployment > Deploy from a branch > main / (root) > Save**.
+3. After about a minute open `https://<your-github-username>.github.io/<repo-name>/`. Hard refresh (Ctrl+F5) after each upload.
+Opening the file from GitHub's "raw" view or the code view shows only text; use the github.io address.

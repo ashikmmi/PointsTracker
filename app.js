@@ -39,8 +39,17 @@ function errBox(text) { const d = el("div", "err", text); d.setAttribute("role",
 function addBackground() {
   if (document.querySelector(".calli")) return;
   const d = el("div", "calli"); d.setAttribute("aria-hidden", "true");
-  d.innerHTML = '<span class="a">بسم الله الرحمن الرحيم</span><span class="b">الله</span><span class="c">الحمد لله رب العالمين</span>';
+  d.innerHTML = '<span class="a">بسم الله الرحمن الرحيم</span><span class="b">الصدقة</span><span class="c">جزاكم الله خيرا</span>';
   document.body.prepend(d);
+}
+
+/* crescent and star ornament */
+const CRESCENT = '<svg viewBox="0 0 32 32" aria-hidden="true" width="22" height="22"><path fill="currentColor" d="M21.5 3.2a13 13 0 1 0 0 25.6A10.5 10.5 0 0 1 21.5 3.2z"/><path fill="currentColor" d="M25.5 9l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.7 1.4.5-3-2.2-2.1 3-.4z"/></svg>';
+function addFooter() {
+  if (document.querySelector(".site-foot")) return;
+  const f = el("footer", "site-foot");
+  f.innerHTML = '<div class="ar">جزاكم الله خيرا</div><div>&ldquo;Charity does not decrease wealth.&rdquo; &mdash; Hadith, Sahih Muslim</div>';
+  document.body.append(f);
 }
 
 /* ---------------------------------------------------------------- session + API */
@@ -73,7 +82,7 @@ async function logout() {
 
 /** Start a protected page: checks the session, draws the menu, loads data, then calls render(data, mainElement). */
 async function boot(opts) {
-  addBackground();
+  addBackground(); addFooter();
   const s = Session.get();
   if (!s || !s.token) { location.replace("index.html"); return; }
   if (opts.adminOnly && s.user.role !== "Admin") { location.replace("index.html"); return; }
@@ -90,9 +99,9 @@ async function boot(opts) {
 function renderNav(active, user) {
   const nav = $("nav"); nav.replaceChildren();
   const inner = el("div", "in");
-  inner.append(el("span", "brand", "Points"));
+  const br = el("span", "brand"); br.innerHTML = CRESCENT; br.append(document.createTextNode("Points")); inner.append(br);
   const links = [["index.html", "Home", "home"], ["points.html", "Points", "points"], ["bm.html", "BM", "bm"], ["transactions.html", "Transactions", "txns"]];
-  if (user.role === "Admin") links.push(["admin.html", "Users / Admin", "admin"]);
+  if (user.role === "Admin") links.push(["members.html", "Members", "members"], ["admin.html", "Users / Admin", "admin"]);
   links.forEach(([href, text, key]) => { const a = el("a", key === active ? "on" : "", text); a.href = href; if (key === active) a.setAttribute("aria-current", "page"); inner.append(a); });
   const sp = el("span", "grow"); inner.append(sp);
   inner.append(el("span", "who muted", user.name));
@@ -153,7 +162,7 @@ function waMessage(m, txns) {
   lines.push("", "Total balance: " + fmt(total));
   const last = (txns || []).find((t) => !t.void);
   if (last) lines.push("", "Latest transaction: " + last.date + " " + (TYPE_LABEL[last.type] || last.type) + (last.month ? " " + last.month : "") + " " + (last.credit ? "+" + fmt(last.credit) : "-" + fmt(last.debit)));
-  lines.push("", "Jazakallah khair");
+  lines.push("", WA_REMARK);
   return lines.join("\n");
 }
 /** Returns an <a> that opens WhatsApp with the message pre-filled. The sender must still press Send. */
@@ -587,4 +596,92 @@ async function renderAdminPage(D, main, redraw) {
   const at = el("table"), ah = el("tr"); ["Time", "User", "Action", "Row", "Details"].forEach((h) => ah.append(el("th", "", h))); at.append(ah);
   a.rows.forEach((r) => { const tr = el("tr"); tr.append(el("td", "", r.time), el("td", "", r.user), el("td", "", r.action), el("td", "", r.row), el("td", "desc", r.details)); at.append(tr); });
   aw.replaceChildren(at);
+}
+
+/* ---------------------------------------------------------------- Members master (admin) */
+function renderMembers(D, main, redraw) {
+  main.append(el("h1", "", "Members master"), el("div", "muted", "Add members and set their monthly Points and BM"));
+
+  /* ---- add form */
+  const card = el("div", "card"); card.append(el("h2", "", "Add new member"));
+  const form = el("form"); form.noValidate = true;
+  const mk = (type, attrs) => { const i = el("input"); i.type = type; Object.assign(i, attrs || {}); return i; };
+  const name = mk("text", { maxLength: 60, autocomplete: "off" });
+  const mobile = mk("tel", { inputMode: "tel", placeholder: "05XXXXXXXX", autocomplete: "off" });
+  const pts = mk("number", { min: "0", step: "any", inputMode: "decimal", placeholder: "0" });
+  const bm = mk("number", { min: "0", step: "any", inputMode: "decimal", placeholder: "0" });
+  const wa = mk("tel", { inputMode: "tel", placeholder: "only if different from mobile" });
+  const role = el("select"); role.append(option("Member", "Member"), option("Admin", "Admin (full access)"));
+  const pin = mk("text", { inputMode: "numeric", maxLength: 8, placeholder: "leave empty to generate", autocomplete: "off" });
+  const grid = el("div", "formgrid");
+  grid.append(field("Member name", name), field("Mobile number", mobile), field("Points per month", pts), field("BM per month", bm),
+    field("WhatsApp number (with country code, e.g. 91… if not Saudi)", wa), field("Role", role), field("PIN (4–8 digits)", pin));
+  const msg = el("div"); msg.setAttribute("aria-live", "polite");
+  const btn = el("button", "full", "Add member"); btn.type = "submit";
+  form.append(grid, el("p", "note", "Enter 0 or leave empty for a programme the member does not take. The mobile number cannot be changed later because the ledger is linked to it."), msg, btn);
+  card.append(form); main.append(card);
+
+  form.onsubmit = async (ev) => {
+    ev.preventDefault(); msg.replaceChildren();
+    const bad = (t) => msg.replaceChildren(errBox(t));
+    if (!name.value.trim()) return bad("Enter the member name");
+    if (!mobile.value.trim()) return bad("Enter the mobile number");
+    if (!(Number(pts.value) > 0 || Number(bm.value) > 0)) return bad("Enter the monthly Points or BM amount");
+    btn.disabled = true; btn.textContent = "Saving…";
+    try {
+      const r = await call("addMember", { name: name.value, mobile: mobile.value, points: pts.value, bm: bm.value, whatsapp: wa.value, role: role.value, pin: pin.value });
+      if (!r.ok) return bad(r.error);
+      toast("Member added: " + r.member.name);
+      const box = el("div", "okbox"); box.setAttribute("role", "status");
+      box.append(el("div", "", r.member.name + " (" + r.member.mobile + ") was added. Login PIN:"), el("div", "pin", r.pin));
+      const num = waNumber(wa.value || mobile.value);
+      if (num) {
+        const site = new URL("index.html", location.href).href;
+        const text = "Assalamu alaikum " + r.member.name + ",\nYour PIN for the Points site is " + r.pin + "\nOpen: " + site;
+        const a = el("a", "btn wa", "Send login details on WhatsApp"); a.href = "https://wa.me/" + num + "?text=" + encodeURIComponent(text); a.target = "_blank"; a.rel = "noopener"; box.append(a);
+      }
+      await refresh();
+      redraw();
+      const fresh = $("main").querySelector(".card"); if (fresh) fresh.after(box);
+    } finally { btn.disabled = false; btn.textContent = "Add member"; }
+  };
+
+  /* ---- member list */
+  const lc = el("div", "card"); lc.append(el("h2", "", "All members (" + D.members.length + ")"));
+  const q = mk("search", { placeholder: "Search name or mobile" }); q.setAttribute("aria-label", "Search members");
+  const wrap = el("div", "scroll"); lc.append(q, wrap); main.append(lc);
+  const draw = () => {
+    const s = q.value.trim().toLowerCase();
+    const t = el("table"), hr = el("tr");
+    ["Name", "Mobile", "Points / month", "BM / month", "Role", ""].forEach((h) => hr.append(el("th", "", h))); t.append(hr);
+    D.members.filter((m) => !s || m.name.toLowerCase().includes(s) || m.mobile.includes(s)).forEach((m) => {
+      const tr = el("tr");
+      tr.append(el("td", "", m.name), el("td", "", m.mobile), el("td", "", m.programs.POINTS ? fmt(m.programs.POINTS.points) : "–"),
+        el("td", "", m.programs.BM ? fmt(m.programs.BM.points) : "–"), el("td", "", m.role));
+      const td = el("td"), e = el("button", "ghost small", "Edit"); e.onclick = () => editMemberDialog(m, redraw); td.append(e); tr.append(td); t.append(tr);
+    });
+    wrap.replaceChildren(t);
+  };
+  q.addEventListener("input", draw); draw();
+}
+
+function editMemberDialog(m, redraw) {
+  const mk = (type, v, attrs) => { const i = el("input"); i.type = type; i.value = v; Object.assign(i, attrs || {}); return i; };
+  const p0 = m.programs.POINTS ? m.programs.POINTS.points : 0, b0 = m.programs.BM ? m.programs.BM.points : 0;
+  const name = mk("text", m.name, { maxLength: 60 }), pts = mk("number", p0, { min: "0", step: "any" }), bm = mk("number", b0, { min: "0", step: "any" });
+  const wa = mk("tel", m.whatsapp === m.mobile ? "" : m.whatsapp, { placeholder: "same as mobile" });
+  const role = el("select"); role.append(option("Member", "Member"), option("Admin", "Admin")); role.value = m.role;
+  dialog("Edit " + m.name + " (" + m.mobile + ")", [field("Name", name), field("Points per month", pts), field("BM per month", bm), field("WhatsApp number", wa), field("Role", role),
+    el("p", "note", "Mobile number cannot be changed. An amount of 0 removes the member from that programme (history is kept in the ledger).")], async () => {
+    const body = { mobile: m.mobile };
+    if (name.value.trim() !== m.name) body.name = name.value;
+    if (Number(pts.value) !== p0) body.points = pts.value || 0;
+    if (Number(bm.value) !== b0) body.bm = bm.value || 0;
+    if (role.value !== m.role) body.role = role.value;
+    if (wa.value.trim() !== (m.whatsapp === m.mobile ? "" : m.whatsapp)) body.whatsapp = wa.value;
+    if (Object.keys(body).length === 1) return "Nothing changed";
+    const r = await call("updateMember", body);
+    if (!r.ok) return r.error;
+    toast("Member updated"); await refresh(); redraw();
+  });
 }
