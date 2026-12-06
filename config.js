@@ -1,7 +1,7 @@
 // ---- Settings you may change ------------------------------------------------
 // 1) Apps Script: Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone)
 // 2) Copy the "Web app URL" (ends with /exec) and paste it between the quotes below.
-const API_URL = "https://script.google.com/macros/s/AKfycbywZFsnnb3ny9KTBCbEAm75l32-JWsmOjZe5dH38iLQXbCmDztTy85fw8hi74982uws/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzMpz0g1S08_YPXba4BFz-uLyPW7VN4qUzOXylGpNDSXEVEJR-dT_QOlNz1IIiUiPSF/exec";
 // Country code used to build WhatsApp numbers from local numbers (966 = Saudi Arabia)
 const COUNTRY_CODE = "966";
 // -----------------------------------------------------------------------------
