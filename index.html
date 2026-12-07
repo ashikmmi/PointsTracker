@@ -14,10 +14,13 @@
 <section id="login" class="login hidden">
   <div class="orn" id="orn"></div>
   <h1>Points Tracker</h1>
-  <p class="muted">Enter the PIN given to you.</p>
+  <p class="muted">Log in with your mobile number and password.</p>
   <form id="loginForm" class="card" autocomplete="off" novalidate>
-    <label for="pin">PIN</label>
-    <input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off">
+    <label for="mob">Mobile number</label>
+    <input id="mob" type="tel" inputmode="tel" placeholder="05XXXXXXXX" autocomplete="username">
+    <label for="pw">Password</label>
+    <input id="pw" type="password" maxlength="64" autocomplete="current-password">
+    <p class="note">New user or forgot your password? Ask the admin to send you a link on WhatsApp.</p>
     <div id="loginErr" class="hidden" aria-live="assertive"></div>
     <button id="loginBtn" class="full" type="submit">Log in</button>
   </form>
@@ -40,19 +43,19 @@
   $("login").classList.remove("hidden");
   $("loginForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const btn = $("loginBtn"), box = $("loginErr"), pin = $("pin").value.trim();
+    const btn = $("loginBtn"), box = $("loginErr"), mob = $("mob").value.trim(), pw = $("pw").value;
     box.classList.add("hidden");
     const show = (t) => { box.replaceChildren(errBox(t)); box.classList.remove("hidden"); };
-    if (!pin) return show("Please enter your PIN");
-    if (!/^\d{4,8}$/.test(pin)) return show("PIN must be 4 to 8 digits");
+    if (!mob) return show("Enter your mobile number");
+    if (!pw) return show("Enter your password");
     btn.disabled = true; btn.textContent = "Checking…";
     try {
-      const r = await api("login", { pin: pin });
+      const r = await api("login", { mobile: mob, password: pw });
       if (!r.ok) return show(r.error || "Login failed");
       if (!Session.set({ token: r.token, user: r.user, year: r.year })) return show("Your browser is blocking storage, so login cannot be kept. Allow site data and try again.");
       location.reload();
     } catch (e) { show(e.message); }
-    finally { btn.disabled = false; btn.textContent = "Log in"; $("pin").value = ""; }
+    finally { btn.disabled = false; btn.textContent = "Log in"; $("pw").value = ""; }
   });
 })();
 </script>

@@ -1,5 +1,5 @@
 /* Points Tracker - shared front-end code (all pages).
- * Data never lives in this file: every number comes from the Apps Script API after a PIN login. */
+ * Data never lives in this file: every number comes from the Apps Script API after a password login. */
 "use strict";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -558,34 +558,35 @@ function voidDialog(x, redraw) {
 /* ---------------------------------------------------------------- Users / Admin page */
 async function renderAdminPage(D, main, redraw) {
   main.append(el("h1", "", "Users / Admin"));
-  const card = el("div", "card"); card.append(el("h2", "", "Users & PINs"));
-  const note = el("p", "note", "Everyone logs in with their PIN only, so each PIN must be unique. Admin PINs need 6+ digits. Roles are set in the PINS sheet.");
-  const mk = el("button", "ghost", "Create missing PINs"); mk.onclick = async () => {
+  const card = el("div", "card"); card.append(el("h2", "", "Users & passwords"));
+  const note = el("p", "note", "Passwords are chosen by each user and stored encrypted; nobody can read them. For a new user or a forgotten password, press Send reset link and send the one-time link on WhatsApp. Roles are set in the PINS sheet or on the Members page.");
+  const mk = el("button", "ghost", "Add missing users"); mk.onclick = async () => {
     const r = await call("createPins"); if (!r.ok) return toast(r.error, true);
-    toast(r.created + " new PIN(s) created"); redraw();
+    toast(r.created + " user(s) added"); redraw();
   };
-  card.append(note, mk);
+  const out = el("div");
+  card.append(note, mk, out);
   const wrap = el("div", "scroll"); card.append(wrap); main.append(card);
   wrap.append(loading());
   const u = await call("adminUsers");
   if (!u.ok) { wrap.replaceChildren(errBox(u.error)); return; }
   const t = el("table"), hr = el("tr");
-  ["Name", "Mobile", "Role", "PIN", "New PIN", "WhatsApp"].forEach((h) => hr.append(el("th", "", h))); t.append(hr);
+  ["Name", "Mobile", "Role", "Password", ""].forEach((h) => hr.append(el("th", "", h))); t.append(hr);
   u.users.forEach((x) => {
-    const tr = el("tr"), shown = el("span", "", x.pin ? "••••" : "none"), show = el("button", "ghost small", "Show");
-    show.onclick = () => { const on = show.textContent === "Show"; shown.textContent = on ? x.pin : "••••"; show.textContent = on ? "Hide" : "Show"; };
-    const pc = el("td"); pc.append(shown); if (x.pin) pc.append(" ", show);
-    const inp = el("input"); inp.inputMode = "numeric"; inp.maxLength = 8; inp.placeholder = "4–8 digits"; inp.setAttribute("aria-label", "New PIN for " + x.name);
-    const set = el("button", "small", "Set"); set.onclick = async () => {
-      set.disabled = true; const r = await call("setPin", { mobile: x.mobile, pin: inp.value }); set.disabled = false;
+    const tr = el("tr"), ro = el("td"), st = el("td"), ac2 = el("td");
+    ro.append(el("span", "pill " + (x.role === "Admin" ? "partial" : "upcoming"), x.role));
+    st.append(el("span", "pill " + (x.status === "Active" ? "paid" : "upcoming"), x.status));
+    const b = el("button", "small", x.status === "Active" ? "Send reset link" : "Send setup link");
+    b.onclick = async () => {
+      if (x.status === "Active" && !confirm("Create a new password link for " + x.name + "? Their current password keeps working until they set a new one.")) return;
+      b.disabled = true; const r = await call("resetLink", { mobile: x.mobile }); b.disabled = false;
       if (!r.ok) return toast(r.error, true);
-      toast("PIN saved for " + x.name); x.pin = inp.value; shown.textContent = "••••"; show.textContent = "Show"; inp.value = "";
-      if (!pc.contains(show)) pc.append(" ", show);
+      const m = D.members.find((y) => y.mobile === x.mobile);
+      out.replaceChildren(linkBox(r, m ? m.whatsapp || m.mobile : x.mobile, "Link for " + x.name + " (" + x.mobile + "):"));
+      out.scrollIntoView({ behavior: "smooth", block: "nearest" });
     };
-    const ic = el("td"); ic.append(inp, " ", set);
-    const m = D.members.find((y) => y.mobile === x.mobile), wc = el("td"); if (m) wc.append(waButton(m, txnsOf(m), "WhatsApp"));
-    const nm = el("td", "", x.name); const mo = el("td", "", x.mobile), ro = el("td"); ro.append(el("span", "pill " + (x.role === "Admin" ? "partial" : "upcoming"), x.role));
-    tr.append(nm, mo, ro, pc, ic, wc); t.append(tr);
+    ac2.append(b);
+    tr.append(el("td", "", x.name), el("td", "", x.mobile), ro, st, ac2); t.append(tr);
   });
   wrap.replaceChildren(t);
 
@@ -596,6 +597,29 @@ async function renderAdminPage(D, main, redraw) {
   const at = el("table"), ah = el("tr"); ["Time", "User", "Action", "Row", "Details"].forEach((h) => ah.append(el("th", "", h))); at.append(ah);
   a.rows.forEach((r) => { const tr = el("tr"); tr.append(el("td", "", r.time), el("td", "", r.user), el("td", "", r.action), el("td", "", r.row), el("td", "desc", r.details)); at.append(tr); });
   aw.replaceChildren(at);
+}
+
+
+/* ---------------------------------------------------------------- password setup links */
+function setupLink(mobile, token) {
+  const u = new URL("set-password.html", location.href);
+  return u.origin + u.pathname + "#m=" + encodeURIComponent(String(mobile).replace(/\D/g, "")) + "&t=" + token;   // fragment: never sent to any server
+}
+/** Box with the one-time link, a Copy button and a WhatsApp button. r = { setup:{token,expires,hours}, member:{name,mobile} } */
+function linkBox(r, waRaw, heading) {
+  const link = setupLink(r.member.mobile, r.setup.token);
+  const box = el("div", "okbox"); box.setAttribute("role", "status");
+  const text = "Assalamu alaikum " + r.member.name + ",\nPlease open this link and choose your own password for the Points site (one-time link, valid " + r.setup.hours + " hours):\n" + link;
+  const inp = el("input"); inp.value = link; inp.readOnly = true; inp.setAttribute("aria-label", "Password setup link");
+  const copy = el("button", "ghost small", "Copy link");
+  copy.type = "button"; copy.onclick = async () => { try { await navigator.clipboard.writeText(link); toast("Link copied"); } catch (e) { inp.select(); toast("Press Ctrl+C to copy"); } };
+  box.append(el("div", "", heading), el("p", "note", "Valid until " + r.setup.expires + ". It works once; after the member sets a password it stops working. Nobody, including you, can see the password."), inp);
+  const row = el("div", "btnrow"); row.append(copy);
+  const num = waNumber(waRaw);
+  if (num) { const a = el("a", "btn wa", "Send on WhatsApp"); a.href = "https://wa.me/" + num + "?text=" + encodeURIComponent(text); a.target = "_blank"; a.rel = "noopener"; row.append(a); }
+  else row.append(el("span", "note", "No valid WhatsApp number: copy the link and send it yourself."));
+  box.append(row);
+  return box;
 }
 
 /* ---------------------------------------------------------------- Members master (admin) */
@@ -612,13 +636,12 @@ function renderMembers(D, main, redraw) {
   const bm = mk("number", { min: "0", step: "any", inputMode: "decimal", placeholder: "0" });
   const wa = mk("tel", { inputMode: "tel", placeholder: "only if different from mobile" });
   const role = el("select"); role.append(option("Member", "Member"), option("Admin", "Admin (full access)"));
-  const pin = mk("text", { inputMode: "numeric", maxLength: 8, placeholder: "leave empty to generate", autocomplete: "off" });
   const grid = el("div", "formgrid");
   grid.append(field("Member name", name), field("Mobile number", mobile), field("Points per month", pts), field("BM per month", bm),
-    field("WhatsApp number (with country code, e.g. 91… if not Saudi)", wa), field("Role", role), field("PIN (4–8 digits)", pin));
+    field("WhatsApp number (with country code, e.g. 91… if not Saudi)", wa), field("Role", role));
   const msg = el("div"); msg.setAttribute("aria-live", "polite");
   const btn = el("button", "full", "Add member"); btn.type = "submit";
-  form.append(grid, el("p", "note", "Enter 0 or leave empty for a programme the member does not take. The mobile number cannot be changed later because the ledger is linked to it."), msg, btn);
+  form.append(grid, el("p", "note", "Enter 0 or leave empty for a programme the member does not take. The member creates their own password from a WhatsApp link, so you never see it. The mobile number cannot be changed later because the ledger is linked to it."), msg, btn);
   card.append(form); main.append(card);
 
   form.onsubmit = async (ev) => {
@@ -629,17 +652,10 @@ function renderMembers(D, main, redraw) {
     if (!(Number(pts.value) > 0 || Number(bm.value) > 0)) return bad("Enter the monthly Points or BM amount");
     btn.disabled = true; btn.textContent = "Saving…";
     try {
-      const r = await call("addMember", { name: name.value, mobile: mobile.value, points: pts.value, bm: bm.value, whatsapp: wa.value, role: role.value, pin: pin.value });
+      const r = await call("addMember", { name: name.value, mobile: mobile.value, points: pts.value, bm: bm.value, whatsapp: wa.value, role: role.value });
       if (!r.ok) return bad(r.error);
       toast("Member added: " + r.member.name);
-      const box = el("div", "okbox"); box.setAttribute("role", "status");
-      box.append(el("div", "", r.member.name + " (" + r.member.mobile + ") was added. Login PIN:"), el("div", "pin", r.pin));
-      const num = waNumber(wa.value || mobile.value);
-      if (num) {
-        const site = new URL("index.html", location.href).href;
-        const text = "Assalamu alaikum " + r.member.name + ",\nYour PIN for the Points site is " + r.pin + "\nOpen: " + site;
-        const a = el("a", "btn wa", "Send login details on WhatsApp"); a.href = "https://wa.me/" + num + "?text=" + encodeURIComponent(text); a.target = "_blank"; a.rel = "noopener"; box.append(a);
-      }
+      const box = linkBox(r, wa.value || mobile.value, r.member.name + " (" + r.member.mobile + ") was added. Send this link so they can create their own password:");
       await refresh();
       redraw();
       const fresh = $("main").querySelector(".card"); if (fresh) fresh.after(box);

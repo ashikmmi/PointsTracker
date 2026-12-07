@@ -188,4 +188,5 @@ main h1::after,.login h1::after{content:"";display:block;width:56px;height:3px;b
 .formgrid{display:grid;grid-template-columns:1fr;gap:0 14px}
 @media(min-width:640px){.formgrid{grid-template-columns:1fr 1fr}}
 .okbox{margin-top:14px}
-.okbox .pin{font-size:1.5rem;font-weight:800;letter-spacing:.2em;margin:4px 0}
+.okbox input{width:100%;margin:8px 0;font-size:.85rem}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
