@@ -147,16 +147,16 @@ function waNumber(raw) {
   return d.length >= 10 && d.length <= 15 ? d : "";
 }
 function waMessage(m, txns) {
-  const y = APP.data.year;
+  const y = APP.data.year, idx = nowIdx(y);
   const when = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-  const lines = ["Assalamu alaikum " + m.name + ",", "", "Balance update (" + when + ")"];
+  const lines = ["Assalamu alaikum " + m.name + ",", "", "Balance as of " + when];
   let total = 0;
   PROGRAMS.forEach((p) => {
     const rec = m.programs[p.key]; if (!rec) return;
     const s = summarize(rec, y); total += rec.overallBalance;
-    lines.push("", p.label + " balance: " + fmt(rec.overallBalance) + " (" + fmt(rec.points) + " per month)",
-      "Paid months: " + (s.paid.length ? monthList(s.paid) : "none"),
-      "Pending months: " + (s.unpaid.length ? monthList(s.unpaid) : "none"));
+    const due = s.overdue;                                   // months up to the current month that are not fully paid
+    lines.push("", p.label + " (" + fmt(rec.points) + " per month): " + fmt(rec.overallBalance),
+      due.length ? "Pending: " + monthList(due) : "Up to date" + (idx >= 0 ? " till " + MONTHS[idx] : ""));
     if (rec.netPendingLY > 0) lines.push("Last year pending: " + fmt(rec.netPendingLY));
   });
   lines.push("", "Total balance: " + fmt(total));
@@ -334,7 +334,7 @@ function programTiles(rec, year) {
   tiles.append(tile("Balance to give", fmt(rec.overallBalance), rec.overallBalance > 0 ? "warn" : "ok"),
     tile("Collected " + year, fmt(rec.paidCY), "ok"),
     tile("Paid months", s.paid.length + " of 12"),
-    tile("Unpaid months", String(s.unpaid.length) + (s.overdue.length ? " (" + s.overdue.length + " overdue)" : ""), s.overdue.length ? "warn" : ""));
+    tile("Overdue months", String(s.overdue.length), s.overdue.length ? "warn" : "ok"));
   return { tiles, s };
 }
 
@@ -342,7 +342,7 @@ function homeMember(D, main) {
   const m = D.members[0];
   if (!m) { main.append(errBox("Your record was not found. Please contact the admin.")); return; }
   const hero = el("div", "hero");
-  hero.append(el("div", "k", "Total balance to give"), el("div", "v", fmt(totalBalance(m)) + " pts"));
+  hero.append(el("div", "k", "Balance to give today"), el("div", "v", fmt(totalBalance(m)) + " pts"));
   main.append(hero);
   PROGRAMS.forEach((p) => {
     const rec = m.programs[p.key]; if (!rec) return;

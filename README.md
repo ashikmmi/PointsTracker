@@ -89,3 +89,6 @@ Opening the file from GitHub's "raw" view or the code view shows only text; use 
 3. **Forgot password:** Users / Admin page, **Send reset link** for that person. The old password keeps working until the new one is saved.
 4. The link works once. Only a hash of it is stored, and it is never written to the audit trail.
 5. **Upgrading from the PIN version:** paste the new Code.gs, run **setup** (existing PINs become encrypted passwords, so current users log in with mobile + their old PIN; send reset links to anyone who should choose a new one), then Deploy > Manage deployments > New version. Upload all pages again, including `set-password.html`.
+
+## Balance is "as of today"
+The balance to give counts only the months that have started: on 1 Jan it is January, on 1 Feb it is Jan + Feb, and so on (e.g. 10 per month → 10, then 20). Months still to come are not included, and nothing is due before 1 Jan of the year in `YEAR`. Payments made in advance reduce future balances (shown as advance). Last year's pending is added on top. The WhatsApp message shows this same balance, the overdue months and the Tamil remark, not the full year. The date used is the Apps Script time zone (Asia/Riyadh). Update `Code.gs` and `app.js`, then Deploy > Manage deployments > New version.
